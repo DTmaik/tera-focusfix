@@ -15,6 +15,18 @@ PatchResult renderkick_install();
 void renderkick_enable(bool on);
 bool renderkick_enabled();
 void renderkick_stats(LONG *syscalls, LONG *skipped);
+
+// statefilter.cpp (32-bit P31 client, Direct3D 9)
+PatchResult statefilter_install();
+bool statefilter_enable(bool on);
+bool statefilter_enabled();
+void statefilter_stats(LONG *calls, LONG *skipped);
+
+// uicache.cpp (32-bit P31 client, Direct3D 9, needs statefilter's device)
+PatchResult uicache_install();
+bool uicache_enable(bool on);
+bool uicache_enabled();
+void uicache_stats(LONG *refreshes, LONG *reuses, LONG *dropped, LONG *fallbacks, LONG *foreign);
 #endif
 
 #if defined(_M_X64)

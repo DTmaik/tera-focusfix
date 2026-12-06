@@ -12,7 +12,10 @@ What it does:
 1. **Removes the freeze when you alt-tab back into the game** (windowed / borderless). Both clients.
 2. **More FPS in heavy scenes**: `renderkick` on the 32-bit client (up to ~10%), the `recorder`
    patch on the 64-bit client (an open replacement for Terarizer's main-thread patch).
-3. **Makes the periodic garbage-collection stutter 5× rarer**. Both clients.
+3. **More FPS from Direct3D 9 (32-bit client)**: `statefilter` drops redundant state calls
+   (+15%), and `uicache` draws the Scaleform HUD at 60 Hz instead of every frame (+17% with the
+   normal HUD, ~+25% in dungeons, +36% with a big window like the skill window open).
+4. **Makes the periodic garbage-collection stutter 5× rarer**. Both clients.
 
 `TERA.exe` is never modified on disk.
 
@@ -65,6 +68,47 @@ Measured: the recorder's share of game-thread samples drops from **5.5% to 1.2%*
 same kind of patch as Terarizer's "record-enter", re-found for the v115 build, because Terarizer's
 fixed addresses don't match it.
 
+### 2c. statefilter (32-bit client): redundant Direct3D 9 state calls dropped
+The client is render-thread / driver bound, and ~88% of its `SetRenderState`, `SetSamplerState`,
+`SetTexture`, shader, vertex-format and buffer calls set a value that is already active (about
+35,000 per frame with the UI visible). The DLL keeps a copy of the current device state and only
+forwards calls that change something. The copy is dropped on everything that can change state
+behind its back (Reset, state blocks, `SetFVF`, `Draw*PrimitiveUP`, and every frame).
+
+Only the device's vtable (heap data) is changed, no game code. The game's device is found without
+calling into unknown objects: the DLL creates its own throw-away device, copies its vtable and looks
+read-only for an object with a matching vtable. Under Vulkan (DXVK) or a `d3d9.dll` wrapper such as
+ReShade the filter stays off (log: `not the system one`).
+
+Measured (alternating ON/OFF A/B): **+15.5%**.
+
+### 2d. uicache (32-bit client): the HUD is drawn at 60 Hz, not every frame
+TERA's HUD (skill bar, chat, minimap, unit/party frames, buffs) is Autodesk Scaleform. It is redrawn
+from scratch every frame with ~500–1,200 tiny draw calls, and hiding the UI (Ctrl+Z) nearly doubles
+the FPS. The HUD is drawn in its own render-target segment on the back buffer, with two vertex
+shaders that are used nowhere else in the frame, so the DLL can recognise it.
+
+- 60 times per second (configurable) the HUD's draw calls go into an extra render texture instead
+  of the back buffer, with the alpha channel set up to store coverage (premultiplied alpha). The
+  texture is then blended onto the frame.
+- In all other frames the HUD's draw calls are dropped and the stored texture is blended instead.
+  State calls are never dropped, only draw calls.
+
+Not affected: names above characters, damage numbers and other world-anchored text (drawn
+elsewhere, still every frame). Ctrl+Z still hides the UI. Normal and additive blending composite
+exactly; any other blend mode makes that frame fall back to direct drawing (logged as `fallbacks`).
+One small difference: an additive glow that saturates over a very bright pixel and is then covered
+by another HUD element clamps slightly later than when drawn directly.
+
+| Scene (2560×1440) | FPS without → with | Gain |
+|---|---|---|
+| Town, normal HUD (alternating A/B) | 181 → 212 | **+16.9%** |
+| Town, skill window (K) open | 108 → 147 | **+36%** |
+| 30 min dungeon (from the log, estimated) | ~139 → 176 avg | ~+25% |
+
+The gain shrinks as FPS approaches the refresh rate (at 60 FPS and below there is nothing to save);
+`uicache_hz.value` lowers the rate for heavy fights, at the cost of a less smooth HUD.
+
 ### 3. gc_interval (both clients): rarer GC stutter
 Every 60 s the engine runs a garbage collection, which costs one long frame (22–60 ms instead of
 ~5 ms on the 32-bit client). The DLL raises `TimeBetweenPurgingPendingKillObjects` at runtime to
@@ -98,10 +142,14 @@ Empty files (or a value) in the `Binaries` folder:
 | `focusfix.off` | disable the DirectInput caches (alt-tab fix) |
 | `perf.off` | disable all performance patches |
 | `renderkick.off` | 32-bit: disable renderkick, toggled live (handy for A/B comparisons) |
+| `statefilter.off` | 32-bit: disable the Direct3D 9 state filter, toggled live |
+| `uicache.off` | 32-bit: disable the HUD cache, toggled live |
+| `uicache_hz.value` | 32-bit: HUD redraws per second (10–240, default 60), read at start |
 | `recorder.off` | 64-bit: disable the recorder patch, toggled live |
 | `gc_interval.value` | GC interval in seconds (30–3600, default 300) |
 
-A healthy log looks like (64-bit shown; the 32-bit one says `renderkick installed`):
+A healthy log looks like (64-bit shown; the 32-bit one says `renderkick installed`, `statefilter
+installed` and `uicache installed`, and once a minute prints statistics for each of them):
 ```
 tera-focusfix loaded (64-bit, proxy mode)
 perf: recorder installed (diagnostic record ring is no longer refilled on every call)
@@ -121,9 +169,16 @@ build\<arch>\tools\proxytest.exe  loads dinput8.dll from its own folder and enum
 build\<arch>\tools\devtime.exe  times CreateDevice per input device (finds the slow one)
 build\x86\tools\tsampler.exe    samples the 32-bit client's thread stacks around alt-tab
 build\x86\tools\diag.dll        counts SetEvent/WaitForSingleObject calls per call site (injected)
+build\x86\tools\d3dcount.dll    counts Direct3D 9 calls and redundant state calls per second (injected)
+build\x86\tools\uiprobe.dll     dumps the frame's render-target segments to find the HUD (injected)
+build\x86\tools\uiskip.dll      drops every second HUD frame for 70 s (upper bound of the gain; flickers)
+build\x86\tools\d3dhost.exe     small D3D9 test target for the injected tools
+build\x86\tools\uihost.exe      renders a TERA-like frame with the DLL loaded and saves a BMP
+                                (run with and without uicache.off and compare the images)
 ```
 `tools\scripts\` holds the Python measurement scripts (FPS via RivaTuner shared memory, A/B
-benchmark, GC detection, frame-time spikes, memory dump, 64-bit profiler).
+benchmark, GC detection, frame-time spikes, memory dump, 64-bit profiler, UI on/off and
+window open/close FPS phases, window capture).
 
 ## Layout
 ```
@@ -131,6 +186,8 @@ src/
   dllmain.cpp         entry point, dinput8 proxy exports, proxy vs injected mode
   dinput_cache.cpp    alt-tab fix (EnumDevices / GetDeviceStatus caches)
   renderkick.cpp      32-bit: render-thread wake-up deduplication
+  statefilter.cpp     32-bit: redundant Direct3D 9 state call filter (+ device detection)
+  uicache.cpp         32-bit: HUD drawn at a fixed rate and reused in between
   recorder.cpp        64-bit: skip the diagnostic record fill
   gc_interval.cpp     GC interval (both)
   perf.cpp            background thread applying/maintaining the performance patches
@@ -145,8 +202,8 @@ docs/ANALYSIS.md      how the problems were found, with measurements
 ## Anti-tamper protection is not touched
 tera-focusfix does **not** disable, bypass or patch the client's anti-tampering / integrity checks.
 Everything it changes is listed above: DirectInput vtables, one event object's vtable (32-bit),
-one engine setting (both), and the 2-byte recorder jump (64-bit, which the v115 client tolerates
-as-is). If a patch would need the protection switched off on some client build, that patch is
+the Direct3D 9 device vtable (32-bit), one engine setting (both), and the 2-byte recorder jump
+(64-bit, which the v115 client tolerates as-is). No code of the 32-bit client is modified. If a patch would need the protection switched off on some client build, that patch is
 simply not offered for that build.
 
 ## Comparison with "Terarizer"

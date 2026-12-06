@@ -138,6 +138,76 @@ checking the live value for 60.0 gives exactly one hit: `GEngine` at `0x3093120`
 **Alt-tab:** the v115 client also calls `EnumDevicesW(DI8DEVCLASS_GAMECTRL)` on re-activation; first
 real call 454 ms on the test PC, then 0.00 ms from the cache.
 
+## 5. Direct3D 9 state filter (32-bit)
+
+`tools/d3dcount/d3dcount.c` (injected) counts every device call per second and compares each state
+call against the last value set. In a busy town at ~200 FPS: ~35,000 state calls per frame with the
+UI visible (22,000 with it hidden), and **~88% of them set the value that is already active**.
+Each still runs through the D3D9 runtime and the driver, on the render and driver threads that limit
+the frame rate (section 2, bottleneck context).
+
+**Finding the device.** UE3 keeps the device pointer in a heap object, so its vtable is on the heap
+too. An earlier attempt to identify it by calling `QueryInterface` on candidate objects crashed the
+client. The DLL now creates its own 64×64 device (hardware VP, with and without `MULTITHREADED`),
+copies its 119 vtable entries and scans the exe's writable sections plus one pointer level
+(offsets < 0x400) read-only for an object whose vtable matches at least 100 of them. Overlays such as
+RTSS replace a few entries, so the match is ~102–118 in practice.
+
+**Filter.** A shadow of render states, sampler states, textures, shaders, declaration/FVF, stream 0
+and indices. It is dropped on Reset, during state-block recording, on state-block Apply (its vtable
+is hooked when the block is created), on `SetFVF` and `Draw*PrimitiveUP`, and at every Present.
+
+**Result:** alternating ON/OFF A/B **+15.5%**.
+
+## 6. Scaleform HUD cache (32-bit)
+
+Hiding the UI (Ctrl+Z) gives up to +100% FPS, so the HUD is a large part of the frame.
+
+**Frame structure** (`tools/uiprobe/uiprobe.c`): every `SetRenderTarget(0, x)` starts a segment.
+The HUD is the largest segment on the back buffer (~450–1,200 draw calls, full-screen viewport,
+Z off, blending `SRCALPHA/INVSRCALPHA` with separate alpha `ONE/ZERO`, a few additive draws). It
+uses two vertex shaders that appear in no other segment. Names above characters and damage numbers
+are drawn in other segments and are not part of it.
+
+**Upper bound** (`tools/uiskip/uiskip.c`): dropping the HUD draws on every second frame (it
+flickers) gave 207 → 232 FPS, +12.2%. A cache that redraws at 60 Hz drops more than half.
+
+**Cache.** On a refresh frame the HUD segment is redirected into an `A8R8G8B8` render texture cleared
+to transparent. The game's colour blend is kept; the alpha channel is remapped so it stores coverage:
+
+| game blend | alpha mapping in the cache |
+|---|---|
+| `SRCALPHA` or `ONE` / `INVSRCALPHA` (normal) | `ONE / INVSRCALPHA` |
+| `SRCALPHA` or `ONE` / `ONE` (additive) | `ZERO / ONE` |
+| anything else | frame falls back to direct drawing, caching pauses 5 s |
+
+The texture is premultiplied, so blending it with `ONE / INVSRCALPHA` gives the same result as
+drawing the HUD directly. The only difference is an additive draw that saturates over a bright
+pixel and is then covered by a normal draw: it clamps at the end instead of in between. On the
+other frames the HUD's draw calls are not sent and the texture is blended instead. The composite is
+a fixed-function `XYZRHW` quad; all state it touches is read back and restored. Rules that keep it
+correct:
+
+- `GetRenderTarget(0)` returns the back buffer while redirecting.
+- The viewport is preserved across the extra `SetRenderTarget` calls.
+- If something else is drawn onto the back buffer inside the HUD segment, the cached part is
+  finished first and the rest of the HUD is drawn directly, the same way in every frame (`split`).
+- Only frames in which the game draws HUD get the overlay, so Ctrl+Z still hides it.
+- The texture (`D3DPOOL_DEFAULT`) is released before Reset.
+
+`tools/d3dcount/uihost.c` renders a TERA-like frame (world, offscreen pass, 40 normal/additive HUD
+draws), with the DLL loaded once with and once without `uicache.off`. The images match apart from
+±1 rounding and the saturation case above.
+
+**Result:** town A/B 181 → 212 FPS (+16.9%); skill window open 108 → 147 (+36%). In a 30-minute
+dungeon run the log showed 800–1,170 HUD draws per frame (party frames, boss bar) with 0 fallbacks;
+from the town measurement (~2.3 µs per dropped draw) that is ~+25% on average, less in the heaviest
+moments because 60 refreshes per second are a larger share of the frames there.
+
+**Vulkan (DXVK) instead?** The OSTO launcher offers DXVK 2.7.1. It removes the D3D9 runtime cost
+but compiles pipelines on first use (no state cache of its own), which caused long freezes on the
+test PC. Both D3D9 features stay off under DXVK.
+
 ## Terarizer
 
 Terarizer is a closed-source 64-bit `dinput8.dll` (MinGW). Reversed from its code, every patch uses

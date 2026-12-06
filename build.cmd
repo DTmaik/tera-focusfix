@@ -22,7 +22,7 @@ if not exist %OUT%\obj mkdir %OUT%\obj
 if not exist %OUT%\tools mkdir %OUT%\tools
 set CFLAGS=/nologo /O2 /MT /W3 /D_CRT_SECURE_NO_WARNINGS
 echo [%2] dinput8.dll
-cl %CFLAGS% /EHsc /LD /Fo%OUT%\obj\ src\dllmain.cpp src\dinput_cache.cpp src\renderkick.cpp src\recorder.cpp src\gc_interval.cpp src\perf.cpp src\log.cpp src\mem.cpp ^
+cl %CFLAGS% /EHsc /LD /Fo%OUT%\obj\ src\dllmain.cpp src\dinput_cache.cpp src\renderkick.cpp src\statefilter.cpp src\uicache.cpp src\recorder.cpp src\gc_interval.cpp src\perf.cpp src\log.cpp src\mem.cpp ^
    /Fe:%OUT%\dinput8.dll /link /DEF:src\dinput8.def user32.lib >%OUT%\obj\dll.log || (type %OUT%\obj\dll.log & exit /b 1)
 findstr /i /c:"warning" %OUT%\obj\dll.log
 echo [%2] tools
@@ -32,6 +32,11 @@ cl %CFLAGS% /Fo%OUT%\obj\ tools\devtime\devtime.c     /Fe:%OUT%\tools\devtime.ex
 if "%2"=="x86" (
   cl %CFLAGS% /Fo%OUT%\obj\ tools\sampler\tsampler.c    /Fe:%OUT%\tools\tsampler.exe >nul || exit /b 1
   cl %CFLAGS% /LD /Fo%OUT%\obj\ tools\diag\diag.c       /Fe:%OUT%\tools\diag.dll     >nul || exit /b 1
+  cl %CFLAGS% /LD /Fo%OUT%\obj\ tools\d3dcount\d3dcount.c /Fe:%OUT%\tools\d3dcount.dll user32.lib >nul || exit /b 1
+  cl %CFLAGS% /Fo%OUT%\obj\ tools\d3dcount\d3dhost.c    /Fe:%OUT%\tools\d3dhost.exe  >nul || exit /b 1
+  cl %CFLAGS% /Fo%OUT%\obj\ tools\d3dcount\uihost.c     /Fe:%OUT%\tools\uihost.exe   >nul || exit /b 1
+  cl %CFLAGS% /LD /Fo%OUT%\obj\ tools\uiprobe\uiprobe.c  /Fe:%OUT%\tools\uiprobe.dll  user32.lib >nul || exit /b 1
+  cl %CFLAGS% /LD /Fo%OUT%\obj\ tools\uiskip\uiskip.c    /Fe:%OUT%\tools\uiskip.dll   user32.lib >nul || exit /b 1
 )
 del /q %OUT%\*.exp %OUT%\*.lib %OUT%\tools\*.exp %OUT%\tools\*.lib 2>nul
 exit /b 0

@@ -18,6 +18,7 @@ bool mem_matches(uintptr_t addr, const BYTE *sig, size_t len);
 bool mem_matches_masked(uintptr_t addr, const BYTE *sig, const char *mask, size_t len); // mask: 'x' = compare, '?' = any
 bool code_swap16(uintptr_t addr, WORD expected, WORD replacement);                      // atomic 2-byte code patch
 void *vtable_swap_slot(void **vtbl, int idx, void *fn);                                 // returns previous entry (nullptr if unchanged)
+void address_space_stats(unsigned long long *used, unsigned long long *freeBytes, unsigned long long *largestFree);
 
 // dinput_cache.cpp
 void dinput_cache_install(HMODULE realDinput8);

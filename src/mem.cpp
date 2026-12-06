@@ -33,6 +33,22 @@ bool code_swap16(uintptr_t addr, WORD expected, WORD replacement) {
     return prev == expected;
 }
 
+// Address space of this process: reserved+committed bytes, free bytes and the largest free block
+// (32-bit TERA has 4 GB with Large Address Aware; running out of it freezes/crashes the client).
+void address_space_stats(unsigned long long *used, unsigned long long *freeBytes, unsigned long long *largestFree) {
+    SYSTEM_INFO si; GetSystemInfo(&si);
+    uintptr_t a = (uintptr_t)si.lpMinimumApplicationAddress, end = (uintptr_t)si.lpMaximumApplicationAddress;
+    *used = *freeBytes = *largestFree = 0;
+    MEMORY_BASIC_INFORMATION m;
+    while (a < end && VirtualQuery((void *)a, &m, sizeof m)) {
+        if (m.State == MEM_FREE) { *freeBytes += m.RegionSize; if (m.RegionSize > *largestFree) *largestFree = m.RegionSize; }
+        else *used += m.RegionSize;
+        uintptr_t nx = (uintptr_t)m.BaseAddress + m.RegionSize;
+        if (nx <= a) break;
+        a = nx;
+    }
+}
+
 void *vtable_swap_slot(void **vtbl, int idx, void *fn) {
     void *old = vtbl[idx];
     if (old == fn) return nullptr;
