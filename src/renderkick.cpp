@@ -13,12 +13,14 @@
 // Clearing g_pending is always safe (worst case: one extra SetEvent), so a wake-up can never be
 // lost: g_pending == 1 always implies the kernel event is signalled or about to be.
 //
-// 32-bit P31 client only (the 64-bit client has no such SetEvent storm).
+// 32-bit clients only (the 64-bit client has no such SetEvent storm). Addresses per client in client_x86.h.
 #if defined(_M_IX86)
 #include "common.h"
-#include "client_p31.h"
+#include "client_x86.h"
 #include "perf.h"
 #include <string.h>
+
+using namespace x86client;
 
 namespace {
 
@@ -34,38 +36,45 @@ volatile LONG g_skipped, g_fired;
 void __fastcall evTrigger(void *self, void *) {
     if (g_on && InterlockedExchange(&g_pending, 1)) { InterlockedIncrement(&g_skipped); return; }
     InterlockedIncrement(&g_fired);
-    ((Method0_t)g_origVt[p31::kEvTrigger])(self, nullptr);
+    ((Method0_t)g_origVt[kEvTrigger])(self, nullptr);
 }
 void __fastcall evReset(void *self, void *) {
     g_pending = 0;
-    ((Method0_t)g_origVt[p31::kEvReset])(self, nullptr);
+    ((Method0_t)g_origVt[kEvReset])(self, nullptr);
 }
 void __fastcall evPulse(void *self, void *) {
     g_pending = 0;
-    ((Method0_t)g_origVt[p31::kEvPulse])(self, nullptr);
+    ((Method0_t)g_origVt[kEvPulse])(self, nullptr);
 }
 int __fastcall evWaitMs(void *self, void *, DWORD ms) {
-    int r = ((WaitMs_t)g_origVt[p31::kEvWaitMs])(self, nullptr, ms);
+    int r = ((WaitMs_t)g_origVt[kEvWaitMs])(self, nullptr, ms);
     g_pending = 0;
     return r;
 }
 void __fastcall evWaitInf(void *self, void *) {
-    ((Method0_t)g_origVt[p31::kEvWaitInf])(self, nullptr);
+    ((Method0_t)g_origVt[kEvWaitInf])(self, nullptr);
     g_pending = 0;
 }
 
 } // namespace
 
 PatchResult renderkick_install() {
-    using namespace p31;
-    if (!mem_matches(kCommitFn, kCommitSig, sizeof kCommitSig)) return kPatchNotReady; // may still be packed
-    if (!mem_readable(kFEventWinVtbl, sizeof kEvSlotExpected)) return kPatchNotReady;
+    const Profile *cl = detect();
+    if (!cl) return kPatchNotReady;                                                     // unknown build or still packed
+    if (!mem_matches(cl->commitFn, kCommitSig, sizeof kCommitSig)) return kPatchNotReady;
+    // Some clients (P33/Akeron) already hook the end of Commit and only signal the render thread
+    // while it actually waits - the same saving, built into the client. Then there is nothing to do.
+    if (*(const BYTE *)(cl->commitFn + kCommitTailOfs) == 0xe9) {
+        logf("perf: renderkick not needed - %s already skips redundant render-thread wake-ups itself", cl->name);
+        return kPatchNotNeeded;
+    }
+    if (!mem_readable(cl->feventVtbl, sizeof cl->evSlot)) return kPatchNotReady;
     for (int i = kEvTrigger; i <= kEvWaitInf; i++)
-        if (((DWORD *)kFEventWinVtbl)[i] != kEvSlotExpected[i]) return kPatchMismatch;
-    if (!mem_readable(kRenderRingEvent, 4)) return kPatchNotReady;
-    void ***ev = *(void ****)kRenderRingEvent;
-    if (!ev) return kPatchNotReady;                       // created on the first render command
-    if ((DWORD)*ev != kFEventWinVtbl) return kPatchMismatch; // unexpected object, or already patched
+        if (((DWORD *)cl->feventVtbl)[i] != cl->evSlot[i]) return kPatchMismatch;
+    if (!mem_readable(cl->renderRingEvent, 4)) return kPatchNotReady;
+    void ***ev = *(void ****)cl->renderRingEvent;
+    if (!ev) return kPatchNotReady;                            // created on the first render command
+    if ((DWORD)*ev != cl->feventVtbl) return kPatchMismatch;   // unexpected object, or already patched
 
     g_origVt = *ev;
     memcpy(g_vt, g_origVt, sizeof g_vt);

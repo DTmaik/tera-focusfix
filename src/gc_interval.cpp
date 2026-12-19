@@ -11,7 +11,7 @@
 #if defined(_M_X64)
 #include "client_v115_x64.h"
 #else
-#include "client_p31.h"
+#include "client_x86.h"
 #endif
 
 float gc_interval_setting() {
@@ -39,9 +39,10 @@ static uintptr_t gc_field() {
     if (global != base + kGEngineRva) return UINTPTR_MAX;
     const uintptr_t engine = *(const uintptr_t *)global;
 #else
-    using namespace p31;
-    if (!mem_matches(kGcCompareSite, kGcCompareSig, sizeof kGcCompareSig)) return UINTPTR_MAX;
-    const uintptr_t engine = *(const DWORD *)kGEnginePtr;
+    using namespace x86client;
+    const Profile *cl = detect();   // matches the compare site bytes, which contain &GEngine
+    if (!cl) return UINTPTR_MAX;
+    const uintptr_t engine = *(const DWORD *)cl->gEnginePtr;
 #endif
     if (!engine || !mem_readable(engine + kGcIntervalOfs, 4)) return 0;
     return engine + kGcIntervalOfs;

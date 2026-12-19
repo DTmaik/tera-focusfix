@@ -1,6 +1,6 @@
 @echo off
 rem Builds tera-focusfix for both TERA clients with Visual Studio 2019/2022:
-rem   build\x86\dinput8.dll   32-bit P31 client
+rem   build\x86\dinput8.dll   32-bit clients (P31, P33)
 rem   build\x64\dinput8.dll   64-bit v115 client
 rem plus the helper tools in build\<arch>\tools\
 setlocal
@@ -22,7 +22,7 @@ if not exist %OUT%\obj mkdir %OUT%\obj
 if not exist %OUT%\tools mkdir %OUT%\tools
 set CFLAGS=/nologo /O2 /MT /W3 /D_CRT_SECURE_NO_WARNINGS
 echo [%2] dinput8.dll
-cl %CFLAGS% /EHsc /LD /Fo%OUT%\obj\ src\dllmain.cpp src\dinput_cache.cpp src\renderkick.cpp src\statefilter.cpp src\uicache.cpp src\recorder.cpp src\gc_interval.cpp src\perf.cpp src\log.cpp src\mem.cpp ^
+cl %CFLAGS% /EHsc /LD /Fo%OUT%\obj\ src\dllmain.cpp src\dinput_cache.cpp src\client_x86.cpp src\renderkick.cpp src\statefilter.cpp src\uicache.cpp src\recorder.cpp src\gc_interval.cpp src\perf.cpp src\log.cpp src\mem.cpp ^
    /Fe:%OUT%\dinput8.dll /link /DEF:src\dinput8.def user32.lib >%OUT%\obj\dll.log || (type %OUT%\obj\dll.log & exit /b 1)
 findstr /i /c:"warning" %OUT%\obj\dll.log
 echo [%2] tools

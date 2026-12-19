@@ -5,7 +5,7 @@
 // Afterwards the thread handles the runtime switches, re-applies the GC interval if a config
 // reload reset it, and (32-bit) logs renderkick statistics once a minute.
 //
-//   32-bit P31 client : renderkick + gc_interval
+//   32-bit P31/P33    : renderkick (P31; P33 has it built in) + statefilter + uicache + gc_interval
 //   64-bit v115 client: recorder   + gc_interval
 #include "common.h"
 #include "perf.h"
@@ -30,6 +30,7 @@ struct Feature {
         if (done || tick % retryTicks) return;
         PatchResult r = install();
         if (r == kPatchApplied) { active = done = true; logf("perf: %s installed (%s)", name, installedMsg); }
+        else if (r == kPatchNotNeeded) done = true;
         else if (r == kPatchMismatch || tick >= kStartupTicks) {
             done = true;
             logf("perf: %s NOT installed (%s)", name, r == kPatchMismatch ? "client build differs or already patched" : "client did not become ready in time");

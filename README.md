@@ -1,10 +1,10 @@
 # tera-focusfix
 
-A drop-in `dinput8.dll` for two TERA clients:
+A drop-in `dinput8.dll` for three TERA clients:
 
 | Build | Client |
 |---|---|
-| `x86\dinput8.dll` | **32-bit TERA Classic, P31** (`LIVE-31.04`, `TERA.exe` 2.0.1.1) |
+| `x86\dinput8.dll` | **32-bit TERA Classic, P31** (`LIVE-31.04`, `TERA.exe` 2.0.1.1) and **32-bit P33** (Akeron, 38 MB `TERA.exe`); the DLL recognises which one it runs in |
 | `x64\dinput8.dll` | **64-bit TERA, v115** (`Live-115.02`, `TERA.osto.exe` 1.0.8767) |
 
 What it does:
@@ -56,7 +56,9 @@ because the saved time only shows up when the game thread is the bottleneck:
 | Light scene | 223 â†’ 227 | +1.6% (within noise) |
 
 So it helps most where FPS drops the most, and it never costs FPS. (The 64-bit client has no such
-syscall storm, so this patch is 32-bit only.)
+syscall storm, so this patch is 32-bit only. The P33 client already has the same saving built in:
+it hooks the end of `Commit` itself and only signals the render thread while it waits. There
+renderkick logs `not needed` and stays off.)
 
 ### 2b. recorder (64-bit client): less work on the game thread
 Two engine functions log into a 64-slot diagnostic ring buffer, and on every call they build an
@@ -118,7 +120,7 @@ Every 60 s the engine runs a garbage collection, which costs one long frame (22â
 
 ## Install
 1. Download the ZIP for your client from [Releases](../../releases/latest)
-   (`tera-focusfix-x86.zip` for the 32-bit P31 client, `tera-focusfix-x64.zip` for the 64-bit v115
+   (`tera-focusfix-x86.zip` for the 32-bit P31 and P33 clients, `tera-focusfix-x64.zip` for the 64-bit v115
    client), or build it yourself (see [Build](#build)).
 2. Copy the `dinput8.dll` from it into the client's `Binaries` folder (next to the game exe).
 3. Start the game normally. A log is written to `Binaries\focusfix.log`.
@@ -162,7 +164,7 @@ dinput: EnumDevicesW(type=4 flags=0x1) -> 0 devices from cache, 0.00 ms
 Requires Visual Studio 2019/2022 with the C++ x86/x64 tools. Run `build.cmd`; it builds both:
 
 ```
-build\x86\dinput8.dll           32-bit P31 client
+build\x86\dinput8.dll           32-bit clients (P31, P33)
 build\x64\dinput8.dll           64-bit v115 client
 build\<arch>\tools\inject.exe   load a DLL into a running client (testing without restart)
 build\<arch>\tools\proxytest.exe  loads dinput8.dll from its own folder and enumerates twice
@@ -191,7 +193,8 @@ src/
   recorder.cpp        64-bit: skip the diagnostic record fill
   gc_interval.cpp     GC interval (both)
   perf.cpp            background thread applying/maintaining the performance patches
-  client_p31.h        32-bit client addresses + byte signatures
+  client_x86.h        32-bit client profiles (P31, P33): addresses + byte signatures
+  client_x86.cpp      recognises the running 32-bit client
   client_v115_x64.h   64-bit client RVAs + byte signatures
   log.cpp, mem.cpp    logging, memory and code-patch helpers
   dinput8.def         export table

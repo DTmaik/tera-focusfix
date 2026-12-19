@@ -208,6 +208,37 @@ moments because 60 refreshes per second are a larger share of the frames there.
 but compiles pipelines on first use (no state cache of its own), which caused long freezes on the
 test PC. Both D3D9 features stay off under DXVK.
 
+## 5. 32-bit P33 client (Akeron)
+
+Client: `TERA.exe` 2.0.1.1, 38 MB, image base `0x400000`, with an `akeron` section and a `.boot`
+packer section. Found by searching a memory dump for the P31 byte patterns:
+
+| what | P31 | P33 |
+|---|---|---|
+| GC compare site in `UWorld::Tick` | `0xc5dbe9` | `0xc5ec69` |
+| `GEngine` | `[0x2137a7c]` | `[0x215681c]` |
+| GC interval field | `+0x314` | `+0x314` (60 s) |
+| `Commit` (render ring) | `0x65b6b0` | `0x65c720` |
+| `GRenderCommandBuffer` | `0x2135078` | `0x2153e20` |
+| `FEventWin` vtable | `0x1c54a98` | `0x1c6db10` |
+
+The P33 client already patches the end of `Commit` itself: the final `jmp [eax+8]` (Trigger) is
+replaced by a `jmp` into client-allocated memory, which does
+
+```
+cmp  eax,[ring]            ; GRenderCommandBuffer?
+jne  trigger
+lock or [esp],0            ; barrier
+mov  ecx,[flag] / cmp [ecx],0
+je   skip                  ; render thread not waiting -> no SetEvent
+trigger: mov ecx,[eax+18h] / mov eax,[ecx] / jmp [eax+8]
+```
+
+That is the same saving as renderkick, so the DLL detects the `jmp` at `Commit+0x40` and leaves
+renderkick off (`not needed`). statefilter, uicache and the alt-tab cache need no client addresses.
+First minute in P33: 89% of D3D9 state calls dropped, HUD 3442 redraws / 18802 reused frames,
+0 fallbacks; gamepad search 575 ms once, then 0.00 ms.
+
 ## Terarizer
 
 Terarizer is a closed-source 64-bit `dinput8.dll` (MinGW). Reversed from its code, every patch uses
