@@ -234,10 +234,17 @@ je   skip                  ; render thread not waiting -> no SetEvent
 trigger: mov ecx,[eax+18h] / mov eax,[ecx] / jmp [eax+8]
 ```
 
-That is the same saving as renderkick, so the DLL detects the `jmp` at `Commit+0x40` and leaves
-renderkick off (`not needed`). statefilter, uicache and the alt-tab cache need no client addresses.
-First minute in P33: 89% of D3D9 state calls dropped, HUD 3442 redraws / 18802 reused frames,
-0 fallbacks; gamepad search 575 ms once, then 0.00 ms.
+That is the same saving as renderkick.
+
+**The performance patches crash this client.** With statefilter, uicache and gc_interval active it
+ran for about a minute and then died; the Windows event log shows access violations (`0xc0000005`)
+in memory that belongs to no module, always at the same low offset (`...859b`), i.e. most likely in
+the code the client allocates for its own patches. Which of the three patches triggers it was not
+narrowed down. With only the DirectInput cache active the crashes stopped.
+
+So P33 gets the alt-tab fix only: a separate build (`FOCUS_ONLY`, `build\x86-focus`) that does not
+contain the patches at all, and in the normal x86 build the profile is marked `perfPatches = false`.
+Unknown 32-bit builds are treated the same way. Gamepad search on P33: ~590 ms once, then 0.00 ms.
 
 ## Terarizer
 

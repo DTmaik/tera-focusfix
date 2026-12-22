@@ -5,10 +5,14 @@
 // Afterwards the thread handles the runtime switches, re-applies the GC interval if a config
 // reload reset it, and (32-bit) logs renderkick statistics once a minute.
 //
-//   32-bit P31/P33    : renderkick (P31; P33 has it built in) + statefilter + uicache + gc_interval
+//   32-bit P31 client : renderkick + statefilter + uicache + gc_interval
+//   32-bit P33/unknown: nothing (alt-tab fix only, see client_x86.h)
 //   64-bit v115 client: recorder   + gc_interval
 #include "common.h"
 #include "perf.h"
+#if defined(_M_IX86)
+#include "client_x86.h"
+#endif
 
 namespace {
 
@@ -56,8 +60,25 @@ Feature g_features[] = {
 };
 #endif
 
+#if defined(_M_IX86)
+// statefilter and uicache find their target without client addresses, so they would also start on
+// clients they were never tested with. Allow the patches only on a recognised, released-for client.
+bool perf_allowed() {
+    // our own render test program (tools\d3dcount\uihost.c) exports this marker
+    if (GetProcAddress(GetModuleHandleW(nullptr), "focusfix_test_host")) { logf("perf: test host"); return true; }
+    const x86client::Profile *cl = nullptr;
+    for (int i = 0; i < kStartupTicks && !(cl = x86client::detect()); i++) Sleep(kTickMs);  // code may still be packed
+    if (!cl) { logf("perf: unknown 32-bit client - no performance patches, alt-tab fix only"); return false; }
+    if (!cl->perfPatches) { logf("perf: no performance patches on %s (it crashes with them), alt-tab fix only", cl->name); return false; }
+    return true;
+}
+#endif
+
 DWORD WINAPI perf_thread(LPVOID) {
     if (flag_file(L"perf.off")) { logf("perf: perf.off present - no performance patches"); return 0; }
+#if defined(_M_IX86)
+    if (!perf_allowed()) return 0;
+#endif
 
     const float gcWant = gc_interval_setting();
     PatchResult gc = kPatchNotReady;

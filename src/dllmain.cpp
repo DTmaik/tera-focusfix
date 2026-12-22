@@ -4,6 +4,9 @@
 //   * as <TERA>\Binaries\dinput8.dll  -> "proxy mode": TERA loads it at start, every export is
 //     forwarded to the real %SystemRoot%\SysWOW64\dinput8.dll
 //   * injected into a running TERA under any other file name -> "injected mode" (for testing)
+//
+// With FOCUS_ONLY defined (build\x86-focus) the performance patches are not compiled in at all;
+// that DLL contains nothing but the alt-tab fix.
 #define DIRECTINPUT_VERSION 0x0800
 #include "common.h"
 #include <dinput.h>
@@ -65,9 +68,16 @@ BOOL WINAPI DllMain(HINSTANCE h, DWORD reason, LPVOID) {
 #else
         const char *arch = "32-bit";
 #endif
-        logf("tera-focusfix loaded (%s, %s mode)", arch, is_proxy() ? "proxy" : "injected");
+#if defined(FOCUS_ONLY)
+        const char *variant = ", focus-only build";
+#else
+        const char *variant = "";
+#endif
+        logf("tera-focusfix loaded (%s, %s mode%s)", arch, is_proxy() ? "proxy" : "injected", variant);
         if (!is_proxy()) CloseHandle(CreateThread(nullptr, 0, injected_init, nullptr, 0, nullptr));
+#if !defined(FOCUS_ONLY)
         perf_start();
+#endif
     }
     return TRUE;
 }

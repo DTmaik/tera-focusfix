@@ -5,8 +5,11 @@
 //
 // The running client is recognised by the exact bytes of the GC compare site in UWorld::Tick
 // (they include the address of GEngine, so they differ per build). Every patch verifies its own
-// bytes/values again before touching anything; on an unknown build nothing is patched and
-// focusfix.log says "client build differs".
+// bytes/values again before touching anything.
+//
+// Performance patches run only on a recognised client with perfPatches = true. P33 is recognised
+// but excluded: Akeron patches the renderer itself, and with ours on top the client crashes after
+// a short while. There, and on every unknown 32-bit build, only the alt-tab fix is active.
 #pragma once
 #include <windows.h>
 
@@ -28,6 +31,7 @@ constexpr DWORD kCommitTailOfs = 0x40;   // "mov ecx,[eax+18h]; mov eax,[ecx]; j
 
 struct Profile {
     const char *name;
+    bool perfPatches;       // false = alt-tab fix only
     // gc_interval: UWorld::Tick  mov eax,[GEngine] / movss xmm0,[edi+184h] / movss xmm1,[eax+314h]
     DWORD gcCompareSite;
     BYTE gcCompareSig[21];
@@ -40,13 +44,13 @@ struct Profile {
 };
 
 constexpr Profile kProfiles[] = {
-    {"P31",
+    {"P31", true,
      0x00c5dbe9,
      {0xa1, 0x7c, 0x7a, 0x13, 0x02, 0xf3, 0x0f, 0x10, 0x87, 0x84, 0x01, 0x00, 0x00, 0xf3, 0x0f, 0x10, 0x88, 0x14, 0x03, 0x00, 0x00},
      0x02137a7c,
      0x0065b6b0, 0x02135078 + 0x18, 0x01c54a98,
      {0, 0, 0x006a3080, 0x00695500, 0x0068f9d0, 0x006a3510, 0x0068b050}},
-    {"P33",
+    {"P33", false,
      0x00c5ec69,
      {0xa1, 0x1c, 0x68, 0x15, 0x02, 0xf3, 0x0f, 0x10, 0x87, 0x84, 0x01, 0x00, 0x00, 0xf3, 0x0f, 0x10, 0x88, 0x14, 0x03, 0x00, 0x00},
      0x0215681c,

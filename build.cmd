@@ -1,17 +1,35 @@
 @echo off
-rem Builds tera-focusfix for both TERA clients with Visual Studio 2019/2022:
-rem   build\x86\dinput8.dll   32-bit clients (P31, P33)
-rem   build\x64\dinput8.dll   64-bit v115 client
+rem Builds tera-focusfix with Visual Studio 2019/2022:
+rem   build\x86\dinput8.dll         32-bit P31 client
+rem   build\x86-focus\dinput8.dll   32-bit, alt-tab fix only (P33/Akeron)
+rem   build\x64\dinput8.dll         64-bit v115 client
 rem plus the helper tools in build\<arch>\tools\
+rem Usage: build.cmd [x86 ^| x86-focus ^| x64]   (no argument = everything)
 setlocal
 cd /d "%~dp0"
 set "VSWHERE=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"
 for /f "usebackq delims=" %%i in (`"%VSWHERE%" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSDIR=%%i"
 if not defined VSDIR (echo Visual Studio with C++ tools not found & exit /b 1)
 
-call :build x86 x86 || exit /b 1
-call :build amd64 x64 || exit /b 1
+if "%~1"=="" (set "WANT=x86 x86-focus x64") else (set "WANT=%~1")
+for %%t in (%WANT%) do (
+  if "%%t"=="x86"       (call :build x86 x86 || exit /b 1)
+  if "%%t"=="x86-focus" (call :focus || exit /b 1)
+  if "%%t"=="x64"       (call :build amd64 x64 || exit /b 1)
+)
 echo BUILD OK
+exit /b 0
+
+:focus
+setlocal
+call "%VSDIR%\VC\Auxiliary\Build\vcvarsall.bat" x86 >nul 2>nul || exit /b 1
+set "OUT=build\x86-focus"
+if not exist %OUT%\obj mkdir %OUT%\obj
+echo [x86-focus] dinput8.dll
+cl /nologo /O2 /MT /W3 /D_CRT_SECURE_NO_WARNINGS /DFOCUS_ONLY /EHsc /LD /Fo%OUT%\obj\ src\dllmain.cpp src\dinput_cache.cpp src\log.cpp src\mem.cpp ^
+   /Fe:%OUT%\dinput8.dll /link /DEF:src\dinput8.def user32.lib >%OUT%\obj\dll.log || (type %OUT%\obj\dll.log & exit /b 1)
+findstr /i /c:"warning" %OUT%\obj\dll.log
+del /q %OUT%\*.exp %OUT%\*.lib 2>nul
 exit /b 0
 
 :build

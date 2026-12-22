@@ -36,6 +36,9 @@ static void save_bmp(IDirect3DDevice9 *d, IDirect3DSurface9 *bb, const char *pat
     fclose(f); sys->lpVtbl->UnlockRect(sys); sys->lpVtbl->Release(sys);
 }
 
+// marker: tells the DLL that this is a test program, so it runs its performance patches here too
+__declspec(dllexport) int focusfix_test_host = 1;
+
 int wmain(int argc, wchar_t **argv) {
     const UINT W = 640, H = 360;
     HWND w; IDirect3D9 *d3d; D3DPRESENT_PARAMETERS pp = {0}; IDirect3DDevice9 *d;
