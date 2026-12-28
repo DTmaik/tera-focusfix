@@ -24,9 +24,7 @@ What it does:
 > short while. The P33 DLL contains only point 1; the other code is not compiled in.
 
 > **Phoenix / P100:** use `tera-focusfix-p100-phoenix.zip`. Phoenix ships its own `dinput8.dll`, which
-> has to stay, so this build is a `winmm.dll` placed next to it. It contains only point 1. The Phoenix
-> client is protected by an anti-cheat, and this DLL is not an official part of it: ask the Phoenix
-> team if you are unsure whether it is allowed, and use it at your own risk.
+> has to stay, so this build is a `winmm.dll` placed next to it. It contains only point 1.
 
 `TERA.exe` is never modified on disk.
 
