@@ -246,6 +246,22 @@ So P33 gets the alt-tab fix only: a separate build (`FOCUS_ONLY`, `build\x86-foc
 contain the patches at all, and in the normal x86 build the profile is marked `perfPatches = false`.
 Unknown 32-bit builds are treated the same way. Gamepad search on P33: ~590 ms once, then 0.00 ms.
 
+## 7. 64-bit P100 client (Phoenix)
+`Live-100.02`, `TERA.exe` 1.0.8767. Phoenix ships its own `dinput8.dll` (overlay, mods, login and
+client protection). Its `DirectInput8Create` hands the call straight to the system DLL, so the
+gamepad search was as slow as everywhere else: timed from outside with `WM_NULL` messages, the
+window did not respond for 411 ms after switching back.
+
+The server's DLL has to stay, so the fix needs another way in. `TERA.exe` imports `WINMM.dll`, which
+is neither in the game folder nor on Windows' KnownDLLs list, so a `winmm.dll` next to the exe is
+loaded by the normal search order. All 181 exports jump to the system `winmm.dll`. A worker thread
+loads the system `dinput8.dll` by its full path (the plain name would return the server's DLL) and
+installs the same `EnumDevices` / `GetDeviceStatus` caches as in the other builds.
+
+Live log, 2026-12-28: first search 406.8 ms, the following 12 activations 0.00 ms each. Nothing in
+`TERA.exe` or in the server's files is changed, no performance patches are compiled in, and the
+client protection was neither analysed in detail nor touched.
+
 ## Terarizer
 
 Terarizer is a closed-source 64-bit `dinput8.dll` (MinGW). Reversed from its code, every patch uses

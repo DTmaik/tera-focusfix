@@ -25,3 +25,6 @@ void dinput_cache_install(HMODULE realDinput8);
 
 // perf.cpp
 void perf_start();
+
+// winmm_proxy.cpp (PROXY_WINMM builds only)
+void winmm_proxy_init();

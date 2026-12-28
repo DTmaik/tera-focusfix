@@ -1,0 +1,22 @@
+#include <winver.h>
+1 VERSIONINFO
+FILEVERSION 1,2,0,0
+PRODUCTVERSION 1,2,0,0
+FILETYPE VFT_DLL
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904b0"
+    BEGIN
+      VALUE "FileDescription", "tera-focusfix: alt-tab freeze fix (winmm.dll proxy)"
+      VALUE "FileVersion", "1.2.0"
+      VALUE "OriginalFilename", "winmm.dll"
+      VALUE "ProductName", "tera-focusfix"
+      VALUE "ProductVersion", "1.2.0"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x409, 1200
+  END
+END
